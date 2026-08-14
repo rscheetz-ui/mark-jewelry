@@ -15,6 +15,19 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
+/** Original file bytes — no crop, no re-encode. Works with blob: object URLs. */
+export async function getFullImageBlob(imageSrc: string): Promise<Blob> {
+  const response = await fetch(imageSrc)
+  if (!response.ok) {
+    throw new Error('Could not read the original image.')
+  }
+  const blob = await response.blob()
+  if (!blob.size) {
+    throw new Error('Original image was empty.')
+  }
+  return blob
+}
+
 /** Render the cropped region from react-easy-crop into a JPEG Blob. */
 export async function getCroppedImageBlob(
   imageSrc: string,

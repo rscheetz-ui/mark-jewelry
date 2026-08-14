@@ -3,7 +3,6 @@
 import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Cropper, { Area } from 'react-easy-crop'
 import {
   createCategory,
   deleteReview,
@@ -17,10 +16,9 @@ import {
   upsertReview,
 } from '@/lib/actions'
 import { PencilButton, SortableList } from '@/components/admin/SortableList'
+import ImageCropModal from '@/components/admin/ImageCropModal'
 import ReviewCard from '@/components/home/ReviewCard'
 import { createClient } from '@/lib/supabase/client'
-import { getCroppedImageBlob } from '@/lib/crop-image'
-import { CROP_ASPECT_OPTIONS } from '@/lib/crop-aspect'
 import { FORGE_IMAGES_BUCKET, REVIEW_PHOTOS_BUCKET, uploadImageBlob } from '@/lib/upload-image'
 import { CATEGORY_GRID_CLASS, categoryItemWidthClass } from '@/lib/category-layout'
 import { resolveHeroBannerUrl } from '@/lib/hero'
@@ -80,16 +78,9 @@ export default function AdminHomepageEditor({
   const [pickingFeatured, setPickingFeatured] = useState(false)
 
   const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [aspect, setAspect] = useState<number | undefined>(16 / 10)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
   const [uploading, setUploading] = useState(false)
 
   const [reviewImageSrc, setReviewImageSrc] = useState<string | null>(null)
-  const [reviewCrop, setReviewCrop] = useState({ x: 0, y: 0 })
-  const [reviewZoom, setReviewZoom] = useState(1)
-  const [reviewCroppedArea, setReviewCroppedArea] = useState<Area | null>(null)
   const [reviewUploading, setReviewUploading] = useState(false)
 
   useEffect(() => {
@@ -212,21 +203,18 @@ export default function AdminHomepageEditor({
   const onReviewFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    setReviewCrop({ x: 0, y: 0 })
-    setReviewZoom(1)
-    setReviewCroppedArea(null)
     setReviewImageSrc(URL.createObjectURL(file))
     e.target.value = ''
   }
 
-  const uploadReviewPhoto = async () => {
-    if (!reviewImageSrc || !reviewCroppedArea) {
-      flash('Adjust the crop first.', true)
-      return
-    }
+  const closeReviewCropper = () => {
+    if (reviewImageSrc) URL.revokeObjectURL(reviewImageSrc)
+    setReviewImageSrc(null)
+  }
+
+  const uploadReviewPhoto = async (blob: Blob) => {
     setReviewUploading(true)
     try {
-      const blob = await getCroppedImageBlob(reviewImageSrc, reviewCroppedArea)
       const url = await uploadImageBlob(
         supabase,
         REVIEW_PHOTOS_BUCKET,
@@ -235,8 +223,7 @@ export default function AdminHomepageEditor({
         `review-${Date.now()}`
       )
       setReviewDraft((prev) => ({ ...prev, image_url: url }))
-      URL.revokeObjectURL(reviewImageSrc)
-      setReviewImageSrc(null)
+      closeReviewCropper()
       flash('Review photo uploaded — hit Save to keep it.')
     } catch (err) {
       flash(err instanceof Error ? err.message : 'Upload failed.', true)
@@ -329,20 +316,17 @@ export default function AdminHomepageEditor({
     const file = e.target.files?.[0]
     if (!file) return
     setImageSrc(URL.createObjectURL(file))
-    setCrop({ x: 0, y: 0 })
-    setZoom(1)
-    setCroppedAreaPixels(null)
     e.target.value = ''
   }
 
-  const saveBanner = async () => {
-    if (!imageSrc || !croppedAreaPixels) {
-      flash('Adjust the crop first.', true)
-      return
-    }
+  const closeBannerCropper = () => {
+    if (imageSrc) URL.revokeObjectURL(imageSrc)
+    setImageSrc(null)
+  }
+
+  const saveBanner = async (blob: Blob) => {
     setUploading(true)
     try {
-      const blob = await getCroppedImageBlob(imageSrc, croppedAreaPixels)
       const url = await uploadImageBlob(
         supabase,
         FORGE_IMAGES_BUCKET,
@@ -361,8 +345,7 @@ export default function AdminHomepageEditor({
         if (prev.length === 0) return [{ url: nextBanner, label: 'AWAITING NEXT IGNITION' }]
         return prev.map((slide, i) => (i === 0 ? { ...slide, url: nextBanner } : slide))
       })
-      URL.revokeObjectURL(imageSrc)
-      setImageSrc(null)
+      closeBannerCropper()
       flash('Hero banner updated.')
     } catch (err) {
       flash(err instanceof Error ? err.message : 'Upload failed.', true)
@@ -1017,51 +1000,15 @@ export default function AdminHomepageEditor({
 
       {/* Review photo crop */}
       {reviewImageSrc && (
-        <div className="fixed inset-0 bg-black/90 z-[80] flex flex-col items-center justify-center p-6">
-          <p className="text-[10px] font-bold tracking-widest uppercase text-[#14B8A6] mb-4">
-            Crop review photo · square for the corner circle
-          </p>
-          <div className="relative w-full max-w-2xl h-[50vh] bg-[#0A0C10] border border-[#27272A] mb-4 overflow-hidden">
-            <Cropper
-              image={reviewImageSrc}
-              crop={reviewCrop}
-              zoom={reviewZoom}
-              aspect={1}
-              onCropChange={setReviewCrop}
-              onZoomChange={setReviewZoom}
-              onCropComplete={(_, area) => setReviewCroppedArea(area)}
-            />
-          </div>
-          <input
-            type="range"
-            min={1}
-            max={3}
-            step={0.05}
-            value={reviewZoom}
-            onChange={(e) => setReviewZoom(Number(e.target.value))}
-            className="w-64 mb-4"
-          />
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={uploadReviewPhoto}
-              disabled={reviewUploading || !reviewCroppedArea}
-              className="px-6 py-3 bg-[#14B8A6] text-black text-[10px] font-bold tracking-widest uppercase disabled:opacity-50"
-            >
-              {reviewUploading ? 'Uploading…' : 'Use photo'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                URL.revokeObjectURL(reviewImageSrc)
-                setReviewImageSrc(null)
-              }}
-              className="px-6 py-3 border border-[#27272A] text-[10px] font-bold tracking-widest uppercase text-[#A1A1AA]"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={reviewImageSrc}
+          title="Crop review photo"
+          confirmLabel="Use photo"
+          lockedAspect={1}
+          uploading={reviewUploading}
+          onCancel={closeReviewCropper}
+          onConfirm={uploadReviewPhoto}
+        />
       )}
 
       {/* Feature picker */}
@@ -1116,72 +1063,15 @@ export default function AdminHomepageEditor({
 
       {/* Hero banner crop */}
       {imageSrc && (
-        <div className="fixed inset-0 z-[80] bg-black/90 backdrop-blur-sm flex items-center justify-center p-4 md:p-8">
-          <div className="bg-[#0A0C10] border border-[#27272A] p-6 max-w-3xl w-full">
-            <h3 className="text-2xl display-font mb-4">Crop hero banner</h3>
-            <div className="relative w-full h-72 md:h-96 bg-[#05070A]">
-              <Cropper
-                image={imageSrc}
-                crop={crop}
-                zoom={zoom}
-                aspect={aspect}
-                onCropChange={setCrop}
-                onZoomChange={setZoom}
-                onCropComplete={(_, area) => setCroppedAreaPixels(area)}
-              />
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <label className="text-[10px] uppercase tracking-widest text-[#71717A] font-bold flex items-center gap-2">
-                Zoom
-                <input
-                  type="range"
-                  min={1}
-                  max={3}
-                  step={0.05}
-                  value={zoom}
-                  onChange={(e) => setZoom(Number(e.target.value))}
-                  className="w-32"
-                />
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {CROP_ASPECT_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setAspect(opt.value)}
-                    className={`px-3 py-1 text-[9px] font-bold tracking-widest uppercase border ${
-                      aspect === opt.value
-                        ? 'border-[#14B8A6] text-[#14B8A6]'
-                        : 'border-[#27272A] text-[#71717A]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-3 mt-6">
-              <button
-                type="button"
-                onClick={saveBanner}
-                disabled={uploading || !croppedAreaPixels}
-                className="px-6 py-3 bg-[#14B8A6] text-black text-[10px] font-bold tracking-widest uppercase disabled:opacity-50"
-              >
-                {uploading ? 'Uploading…' : 'Save banner'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  URL.revokeObjectURL(imageSrc)
-                  setImageSrc(null)
-                }}
-                className="px-6 py-3 border border-[#27272A] text-[#71717A] text-[10px] font-bold tracking-widest uppercase"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={imageSrc}
+          title="Crop hero banner"
+          confirmLabel="Save banner"
+          defaultAspect={16 / 10}
+          uploading={uploading}
+          onCancel={closeBannerCropper}
+          onConfirm={saveBanner}
+        />
       )}
 
       {savedOverlay && (

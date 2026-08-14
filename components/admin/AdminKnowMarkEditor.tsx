@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
-import Cropper, { Area } from 'react-easy-crop'
 import {
   deleteMarkMoment,
   reorderMarkMoments,
@@ -10,10 +9,9 @@ import {
 } from '@/lib/actions'
 import { assertPersistentImageUrls } from '@/lib/auth-session'
 import { createClient } from '@/lib/supabase/client'
-import { getCroppedImageBlob } from '@/lib/crop-image'
-import { CROP_ASPECT_OPTIONS } from '@/lib/crop-aspect'
 import { FORGE_IMAGES_BUCKET, uploadImageBlob } from '@/lib/upload-image'
 import { PencilButton, SortableList } from '@/components/admin/SortableList'
+import ImageCropModal from '@/components/admin/ImageCropModal'
 import type { MarkMoment } from '@/lib/types'
 
 const supabase = createClient()
@@ -34,10 +32,6 @@ export default function AdminKnowMarkEditor({ moments: initial }: Props) {
   const [uploading, setUploading] = useState(false)
 
   const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [aspect, setAspect] = useState<number | undefined>(undefined)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
 
   const flash = (msg: string, isError = false) => {
     if (isError) {
@@ -133,14 +127,14 @@ export default function AdminKnowMarkEditor({ moments: initial }: Props) {
     e.target.value = ''
   }
 
-  const uploadCrop = async () => {
-    if (!imageSrc || !croppedAreaPixels) {
-      flash('Adjust the crop first.', true)
-      return
-    }
+  const closeCropper = () => {
+    if (imageSrc) URL.revokeObjectURL(imageSrc)
+    setImageSrc(null)
+  }
+
+  const uploadCrop = async (blob: Blob) => {
     setUploading(true)
     try {
-      const blob = await getCroppedImageBlob(imageSrc, croppedAreaPixels)
       const url = await uploadImageBlob(
         supabase,
         FORGE_IMAGES_BUCKET,
@@ -149,8 +143,7 @@ export default function AdminKnowMarkEditor({ moments: initial }: Props) {
         `moment-${Date.now()}`
       )
       setImageUrl(url)
-      URL.revokeObjectURL(imageSrc)
-      setImageSrc(null)
+      closeCropper()
       flash('Photo uploaded — hit Save to keep it.')
     } catch (err) {
       flash(err instanceof Error ? err.message : 'Upload failed.', true)
@@ -333,55 +326,12 @@ export default function AdminKnowMarkEditor({ moments: initial }: Props) {
       )}
 
       {imageSrc && (
-        <div className="fixed inset-0 bg-black/90 z-[90] flex flex-col items-center justify-center p-6">
-          <div className="relative w-full max-w-3xl h-[50vh] bg-[#0A0C10] border border-[#27272A] mb-4 overflow-hidden">
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={aspect}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_a, pixels) => setCroppedAreaPixels(pixels)}
-            />
-          </div>
-          <div className="flex flex-wrap gap-2 mb-4">
-            {CROP_ASPECT_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setAspect(opt.value)}
-                className={`px-3 py-2 text-[10px] font-bold tracking-widest uppercase border ${
-                  aspect === opt.value
-                    ? 'bg-[#14B8A6] text-black border-[#14B8A6]'
-                    : 'bg-[#0A0C10] text-[#A1A1AA] border-[#27272A]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-4">
-            <button
-              type="button"
-              onClick={() => {
-                URL.revokeObjectURL(imageSrc)
-                setImageSrc(null)
-              }}
-              className="px-6 py-3 border border-[#27272A] text-xs font-bold uppercase"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={uploadCrop}
-              disabled={uploading || !croppedAreaPixels}
-              className="px-6 py-3 bg-[#B59A54] text-black text-xs font-bold uppercase disabled:opacity-50"
-            >
-              {uploading ? 'Uploading…' : 'Crop & Upload'}
-            </button>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={imageSrc}
+          uploading={uploading}
+          onCancel={closeCropper}
+          onConfirm={uploadCrop}
+        />
       )}
     </div>
   )

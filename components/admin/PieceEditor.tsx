@@ -3,12 +3,9 @@
 import { useState, useTransition, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import Cropper, { Area } from 'react-easy-crop'
 import { updatePiece } from '@/lib/actions'
 import { assertPersistentImageUrls } from '@/lib/auth-session'
 import { createClient } from '@/lib/supabase/client'
-import { getCroppedImageBlob } from '@/lib/crop-image'
-import { CROP_ASPECT_OPTIONS } from '@/lib/crop-aspect'
 import { SHOP_INVENTORY_BUCKET, uploadImageBlob } from '@/lib/upload-image'
 import { parseMoneyInput } from '@/lib/pricing'
 import PiecePricingFields, {
@@ -20,6 +17,7 @@ import {
   urlsFromPhotoSlots,
   type PhotoSlot,
 } from '@/components/admin/SortableList'
+import ImageCropModal from '@/components/admin/ImageCropModal'
 import PartnershipModal from '@/components/admin/PartnershipModal'
 import { PIECE_MAKERS, type PieceMaker } from '@/lib/makers'
 import type { Category, Partner, ShopPiece } from '@/lib/types'
@@ -94,10 +92,6 @@ export default function PieceEditor({
   const [pending, startTransition] = useTransition()
 
   const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [aspect, setAspect] = useState<number | undefined>(undefined)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
   const [uploading, setUploading] = useState(false)
 
   const flash = (msg: string, isError = false) => {
@@ -288,14 +282,14 @@ export default function PieceEditor({
     e.target.value = ''
   }
 
-  const uploadPhoto = async () => {
-    if (!imageSrc || !croppedAreaPixels) {
-      flash('Adjust the crop first.', true)
-      return
-    }
+  const closeCropper = () => {
+    if (imageSrc) URL.revokeObjectURL(imageSrc)
+    setImageSrc(null)
+  }
+
+  const uploadPhoto = async (blob: Blob) => {
     setUploading(true)
     try {
-      const blob = await getCroppedImageBlob(imageSrc, croppedAreaPixels)
       const url = await uploadImageBlob(
         supabase,
         SHOP_INVENTORY_BUCKET,
@@ -307,8 +301,7 @@ export default function PieceEditor({
         ...prev,
         photos: [...prev.photos, { id: crypto.randomUUID(), url }].slice(0, 5),
       }))
-      URL.revokeObjectURL(imageSrc)
-      setImageSrc(null)
+      closeCropper()
       flash('Photo uploaded — hit Save to keep it on the piece.')
     } catch (err) {
       flash(err instanceof Error ? err.message : 'Upload failed.', true)
@@ -758,55 +751,12 @@ export default function PieceEditor({
       </div>
 
       {imageSrc && (
-        <div className="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6">
-          <div className="relative w-full max-w-3xl h-[50vh] bg-[#0A0C10] border border-[#27272A] mb-4 overflow-hidden">
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={aspect}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_a, pixels) => setCroppedAreaPixels(pixels)}
-            />
-          </div>
-          <div className="flex flex-wrap gap-2 mb-4">
-            {CROP_ASPECT_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setAspect(opt.value)}
-                className={`px-3 py-2 text-[10px] font-bold tracking-widest uppercase border ${
-                  aspect === opt.value
-                    ? 'bg-[#14B8A6] text-black border-[#14B8A6]'
-                    : 'bg-[#0A0C10] text-[#A1A1AA] border-[#27272A]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-4">
-            <button
-              type="button"
-              onClick={() => {
-                URL.revokeObjectURL(imageSrc)
-                setImageSrc(null)
-              }}
-              className="px-6 py-3 border border-[#27272A] text-xs font-bold uppercase"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={uploadPhoto}
-              disabled={uploading || !croppedAreaPixels}
-              className="px-6 py-3 bg-[#B59A54] text-black text-xs font-bold uppercase disabled:opacity-50"
-            >
-              {uploading ? 'Uploading…' : 'Crop & Upload'}
-            </button>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={imageSrc}
+          uploading={uploading}
+          onCancel={closeCropper}
+          onConfirm={uploadPhoto}
+        />
       )}
 
       <PartnershipModal

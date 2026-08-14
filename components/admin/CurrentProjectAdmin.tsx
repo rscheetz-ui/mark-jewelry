@@ -1,10 +1,7 @@
 'use client'
 import { useState } from 'react'
 import Link from 'next/link'
-import Cropper, { Area } from 'react-easy-crop'
 import { createClient } from '@/lib/supabase/client'
-import { getCroppedImageBlob } from '@/lib/crop-image'
-import { CROP_ASPECT_OPTIONS } from '@/lib/crop-aspect'
 import { OTHER_CATEGORY, slugify } from '@/lib/categories'
 import { createCategory, finalizeCurrentBuild, updateHomepageBanner } from '@/lib/actions'
 import { resolveHeroBannerUrl } from '@/lib/hero'
@@ -16,6 +13,7 @@ import {
   urlsFromPhotoSlots,
   type PhotoSlot,
 } from '@/components/admin/SortableList'
+import ImageCropModal from '@/components/admin/ImageCropModal'
 import { PIECE_MAKERS, type PieceMaker } from '@/lib/makers'
 import type { Category, CurrentBuild, VideoSession } from '@/lib/types'
 
@@ -52,10 +50,6 @@ export default function CurrentProjectAdmin({ build, categories }: CurrentProjec
 
   const [cropTarget, setCropTarget] = useState<CropTarget | null>(null)
   const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [aspect, setAspect] = useState<number | undefined>(undefined)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
 
   const [showListingModal, setShowListingModal] = useState(false)
   const [listingData, setListingData] = useState({
@@ -74,10 +68,6 @@ export default function CurrentProjectAdmin({ build, categories }: CurrentProjec
 
   const openCropper = (target: CropTarget) => {
     setCropTarget(target)
-    setCroppedAreaPixels(null)
-    setAspect(target.kind === 'hero' ? 16 / 10 : undefined)
-    setZoom(1)
-    setCrop({ x: 0, y: 0 })
     document.getElementById('image-upload')?.click()
   }
 
@@ -97,12 +87,11 @@ export default function CurrentProjectAdmin({ build, categories }: CurrentProjec
     if (imageSrc) URL.revokeObjectURL(imageSrc)
     setImageSrc(null)
     setCropTarget(null)
-    setCroppedAreaPixels(null)
   }
 
-  const generateCropAndSave = async () => {
-    if (!cropTarget || !imageSrc || !croppedAreaPixels) {
-      setErrorMessage('Adjust the crop before saving.')
+  const savePhotoBlob = async (blob: Blob) => {
+    if (!cropTarget) {
+      setErrorMessage('Pick a photo first.')
       return
     }
 
@@ -111,8 +100,6 @@ export default function CurrentProjectAdmin({ build, categories }: CurrentProjec
     setStatusMessage(null)
 
     try {
-      const blob = await getCroppedImageBlob(imageSrc, croppedAreaPixels)
-
       if (cropTarget.kind === 'hero') {
         const publicUrl = await uploadImageBlob(
           supabase,
@@ -374,74 +361,17 @@ export default function CurrentProjectAdmin({ build, categories }: CurrentProjec
       />
 
       {imageSrc && (
-        <div className="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6">
-          <h3 className="text-xl display-font text-white mb-4">
-            {cropTarget?.kind === 'hero' ? 'Crop homepage hero banner' : 'Crop progress photo'}
-          </h3>
-          <div className="relative w-full max-w-4xl h-[60vh] bg-[#0A0C10] border border-[#27272A] rounded-sm overflow-hidden mb-4">
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={aspect}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_area, pixels) => setCroppedAreaPixels(pixels)}
-            />
-          </div>
-
-          <div className="w-full max-w-4xl flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
-            <div className="flex flex-wrap gap-2">
-              {CROP_ASPECT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setAspect(opt.value)}
-                  className={`px-3 py-2 text-[10px] font-bold tracking-widest uppercase border transition-colors ${
-                    aspect === opt.value
-                      ? 'bg-[#14B8A6] text-black border-[#14B8A6]'
-                      : 'bg-[#0A0C10] text-[#A1A1AA] border-[#27272A] hover:border-[#14B8A6] hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center gap-3 text-[10px] font-bold tracking-widest uppercase text-[#71717A] flex-grow">
-              Zoom
-              <input
-                type="range"
-                min={1}
-                max={3}
-                step={0.05}
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="w-full accent-[#B59A54]"
-              />
-            </label>
-          </div>
-
-          <div className="flex gap-4">
-            <button
-              onClick={closeCropper}
-              disabled={isUploading}
-              className="px-8 py-3 bg-[#0A0C10] border border-[#27272A] text-white hover:border-[#71717A] uppercase tracking-widest text-xs font-bold transition-colors disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={generateCropAndSave}
-              disabled={isUploading || !croppedAreaPixels}
-              className="px-8 py-3 bg-[#B59A54] text-black border border-[#B59A54] hover:bg-transparent hover:text-[#B59A54] uppercase tracking-widest text-xs font-bold transition-colors disabled:opacity-50"
-            >
-              {isUploading
-                ? 'Uploading…'
-                : cropTarget?.kind === 'hero'
-                  ? 'Crop & Save Hero Banner'
-                  : 'Crop & Upload to Timeline'}
-            </button>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={imageSrc}
+          title={cropTarget?.kind === 'hero' ? 'Crop homepage hero banner' : 'Crop progress photo'}
+          confirmLabel={
+            cropTarget?.kind === 'hero' ? 'Crop & Save Hero Banner' : 'Crop & Upload to Timeline'
+          }
+          defaultAspect={cropTarget?.kind === 'hero' ? 16 / 10 : undefined}
+          uploading={isUploading}
+          onCancel={closeCropper}
+          onConfirm={savePhotoBlob}
+        />
       )}
 
       {showListingModal && (

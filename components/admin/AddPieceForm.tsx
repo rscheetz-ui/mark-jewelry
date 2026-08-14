@@ -2,10 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import Cropper, { Area } from 'react-easy-crop'
 import { createClient } from '@/lib/supabase/client'
-import { getCroppedImageBlob } from '@/lib/crop-image'
-import { CROP_ASPECT_OPTIONS } from '@/lib/crop-aspect'
 import { slugify } from '@/lib/categories'
 import { createCategory } from '@/lib/actions'
 import { assertPersistentImageUrls } from '@/lib/auth-session'
@@ -23,6 +20,7 @@ import {
   urlsFromPhotoSlots,
   type PhotoSlot,
 } from '@/components/admin/SortableList'
+import ImageCropModal from '@/components/admin/ImageCropModal'
 import PartnershipModal from '@/components/admin/PartnershipModal'
 import { PIECE_MAKERS, type PieceMaker } from '@/lib/makers'
 import type { Category, Partner } from '@/lib/types'
@@ -81,10 +79,6 @@ export default function AddPieceForm({ categories, partners: initialPartners, sp
 
   const [activeCropId, setActiveCropId] = useState<string | null>(null)
   const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [aspect, setAspect] = useState<number | undefined>(undefined)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
 
   const previewSlug = slugify(formData.customCategory)
 
@@ -102,10 +96,6 @@ export default function AddPieceForm({ categories, partners: initialPartners, sp
 
   const handleFileClick = (slotId: string) => {
     setActiveCropId(slotId)
-    setCroppedAreaPixels(null)
-    setAspect(undefined)
-    setZoom(1)
-    setCrop({ x: 0, y: 0 })
     document.getElementById('image-upload')?.click()
   }
 
@@ -117,9 +107,15 @@ export default function AddPieceForm({ categories, partners: initialPartners, sp
     }
   }
 
-  const generateCropAndSave = async () => {
-    if (activeCropId === null || !imageSrc || !croppedAreaPixels) {
-      setErrorMessage('Adjust the crop before saving.')
+  const closeCropper = () => {
+    if (imageSrc) URL.revokeObjectURL(imageSrc)
+    setImageSrc(null)
+    setActiveCropId(null)
+  }
+
+  const savePhotoBlob = async (blob: Blob) => {
+    if (activeCropId === null) {
+      setErrorMessage('Pick a photo slot first.')
       return
     }
 
@@ -128,7 +124,6 @@ export default function AddPieceForm({ categories, partners: initialPartners, sp
     setStatusMessage(null)
 
     try {
-      const blob = await getCroppedImageBlob(imageSrc, croppedAreaPixels)
       const publicUrl = await uploadImageBlob(
         supabase,
         SHOP_INVENTORY_BUCKET,
@@ -149,10 +144,7 @@ export default function AddPieceForm({ categories, partners: initialPartners, sp
         return { ...prev, photos: newPhotos }
       })
       setStatusMessage('Image uploaded to Storage.')
-      URL.revokeObjectURL(imageSrc)
-      setImageSrc(null)
-      setActiveCropId(null)
-      setCroppedAreaPixels(null)
+      closeCropper()
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Upload failed.')
     } finally {
@@ -386,72 +378,12 @@ export default function AddPieceForm({ categories, partners: initialPartners, sp
       />
 
       {imageSrc && (
-        <div className="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6">
-          <div className="relative w-full max-w-4xl h-[60vh] bg-[#0A0C10] border border-[#27272A] rounded-sm overflow-hidden mb-4">
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={aspect}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_area, pixels) => setCroppedAreaPixels(pixels)}
-            />
-          </div>
-
-          <div className="w-full max-w-4xl flex flex-col sm:flex-row sm:items-center gap-4 mb-4">
-            <div className="flex flex-wrap gap-2">
-              {CROP_ASPECT_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setAspect(opt.value)}
-                  className={`px-3 py-2 text-[10px] font-bold tracking-widest uppercase border transition-colors ${
-                    aspect === opt.value
-                      ? 'bg-[#14B8A6] text-black border-[#14B8A6]'
-                      : 'bg-[#0A0C10] text-[#A1A1AA] border-[#27272A] hover:border-[#14B8A6] hover:text-white'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <label className="flex items-center gap-3 text-[10px] font-bold tracking-widest uppercase text-[#71717A] flex-grow">
-              Zoom
-              <input
-                type="range"
-                min={1}
-                max={3}
-                step={0.05}
-                value={zoom}
-                onChange={(e) => setZoom(Number(e.target.value))}
-                className="w-full accent-[#B59A54]"
-              />
-            </label>
-          </div>
-
-          <div className="flex gap-4">
-            <button
-              onClick={() => {
-                URL.revokeObjectURL(imageSrc)
-                setImageSrc(null)
-                setActiveCropId(null)
-                setCroppedAreaPixels(null)
-              }}
-              disabled={isUploading}
-              className="px-8 py-3 bg-[#0A0C10] border border-[#27272A] text-white uppercase text-xs font-bold disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={generateCropAndSave}
-              disabled={isUploading || !croppedAreaPixels}
-              className="px-8 py-3 bg-[#B59A54] text-black uppercase text-xs font-bold disabled:opacity-50"
-            >
-              {isUploading ? 'Uploading…' : 'Crop & Upload'}
-            </button>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={imageSrc}
+          uploading={isUploading}
+          onCancel={closeCropper}
+          onConfirm={savePhotoBlob}
+        />
       )}
 
       <div className="max-w-4xl mx-auto space-y-12 pb-24">

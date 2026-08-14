@@ -3,13 +3,11 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import Cropper, { Area } from 'react-easy-crop'
 import { PencilButton, SortableList } from '@/components/admin/SortableList'
 import { reorderPieces, updateCategory } from '@/lib/actions'
 import { createClient } from '@/lib/supabase/client'
-import { getCroppedImageBlob } from '@/lib/crop-image'
-import { CROP_ASPECT_OPTIONS } from '@/lib/crop-aspect'
 import { SHOP_INVENTORY_BUCKET, uploadImageBlob } from '@/lib/upload-image'
+import ImageCropModal from '@/components/admin/ImageCropModal'
 import type { Category, ShopPiece } from '@/lib/types'
 
 const supabase = createClient()
@@ -31,10 +29,6 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
   const [pending, startTransition] = useTransition()
 
   const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [aspect, setAspect] = useState<number | undefined>(1)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
   const [uploading, setUploading] = useState(false)
 
   const flash = (msg: string, isError = false) => {
@@ -70,14 +64,14 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
     e.target.value = ''
   }
 
-  const uploadCover = async () => {
-    if (!imageSrc || !croppedAreaPixels) {
-      flash('Adjust the crop first.', true)
-      return
-    }
+  const closeCropper = () => {
+    if (imageSrc) URL.revokeObjectURL(imageSrc)
+    setImageSrc(null)
+  }
+
+  const uploadCover = async (blob: Blob) => {
     setUploading(true)
     try {
-      const blob = await getCroppedImageBlob(imageSrc, croppedAreaPixels)
       const url = await uploadImageBlob(
         supabase,
         SHOP_INVENTORY_BUCKET,
@@ -91,8 +85,7 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
         return
       }
       setCategory(result.data!)
-      URL.revokeObjectURL(imageSrc)
-      setImageSrc(null)
+      closeCropper()
       flash('Cover photo updated.')
     } catch (err) {
       flash(err instanceof Error ? err.message : 'Upload failed.', true)
@@ -349,55 +342,14 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
       </div>
 
       {imageSrc && (
-        <div className="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6">
-          <div className="relative w-full max-w-3xl h-[50vh] bg-[#0A0C10] border border-[#27272A] mb-4 overflow-hidden">
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={aspect}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_a, pixels) => setCroppedAreaPixels(pixels)}
-            />
-          </div>
-          <div className="flex flex-wrap gap-2 mb-4">
-            {CROP_ASPECT_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setAspect(opt.value)}
-                className={`px-3 py-2 text-[10px] font-bold tracking-widest uppercase border ${
-                  aspect === opt.value
-                    ? 'bg-[#14B8A6] text-black border-[#14B8A6]'
-                    : 'border-[#27272A] text-[#A1A1AA]'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <div className="flex gap-4">
-            <button
-              type="button"
-              onClick={() => {
-                URL.revokeObjectURL(imageSrc)
-                setImageSrc(null)
-              }}
-              className="px-8 py-3 border border-[#27272A] text-xs font-bold uppercase"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={uploadCover}
-              disabled={uploading || !croppedAreaPixels}
-              className="px-8 py-3 bg-[#B59A54] text-black text-xs font-bold uppercase disabled:opacity-50"
-            >
-              {uploading ? 'Uploading…' : 'Save cover'}
-            </button>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={imageSrc}
+          confirmLabel="Save cover"
+          defaultAspect={1}
+          uploading={uploading}
+          onCancel={closeCropper}
+          onConfirm={uploadCover}
+        />
       )}
     </div>
   )

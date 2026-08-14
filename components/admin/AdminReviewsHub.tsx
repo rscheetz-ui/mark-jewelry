@@ -12,9 +12,8 @@ import {
 import { deleteReview, upsertReview } from '@/lib/actions'
 import { createClient } from '@/lib/supabase/client'
 import { REVIEW_PHOTOS_BUCKET, uploadImageBlob } from '@/lib/upload-image'
-import { getCroppedImageBlob } from '@/lib/crop-image'
-import Cropper, { Area } from 'react-easy-crop'
 import ReviewCard from '@/components/home/ReviewCard'
+import ImageCropModal from '@/components/admin/ImageCropModal'
 import type { Review, ReviewCandidate } from '@/lib/types'
 
 const supabase = createClient()
@@ -42,9 +41,6 @@ export default function AdminReviewsHub({ candidates: initialCandidates, reviews
     image_url: null as string | null,
   })
   const [imageSrc, setImageSrc] = useState<string | null>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
   const [uploading, setUploading] = useState(false)
 
   const ready = candidates.filter((c) => c.ready)
@@ -191,14 +187,14 @@ export default function AdminReviewsHub({ candidates: initialCandidates, reviews
     e.target.value = ''
   }
 
-  const uploadPhoto = async () => {
-    if (!imageSrc || !croppedAreaPixels) {
-      notify('Adjust the crop first.', true)
-      return
-    }
+  const closeCropper = () => {
+    if (imageSrc) URL.revokeObjectURL(imageSrc)
+    setImageSrc(null)
+  }
+
+  const uploadPhoto = async (blob: Blob) => {
     setUploading(true)
     try {
-      const blob = await getCroppedImageBlob(imageSrc, croppedAreaPixels)
       const url = await uploadImageBlob(
         supabase,
         REVIEW_PHOTOS_BUCKET,
@@ -207,8 +203,7 @@ export default function AdminReviewsHub({ candidates: initialCandidates, reviews
         `review-${Date.now()}`
       )
       setDraft((prev) => ({ ...prev, image_url: url }))
-      URL.revokeObjectURL(imageSrc)
-      setImageSrc(null)
+      closeCropper()
       notify('Photo uploaded.')
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Upload failed.', true)
@@ -530,48 +525,15 @@ export default function AdminReviewsHub({ candidates: initialCandidates, reviews
       </div>
 
       {imageSrc && (
-        <div className="fixed inset-0 bg-black/90 z-50 flex flex-col items-center justify-center p-6">
-          <div className="relative w-full max-w-2xl h-[50vh] bg-[#0A0C10] border border-[#27272A] mb-4 overflow-hidden">
-            <Cropper
-              image={imageSrc}
-              crop={crop}
-              zoom={zoom}
-              aspect={1}
-              onCropChange={setCrop}
-              onZoomChange={setZoom}
-              onCropComplete={(_, area) => setCroppedAreaPixels(area)}
-            />
-          </div>
-          <input
-            type="range"
-            min={1}
-            max={3}
-            step={0.05}
-            value={zoom}
-            onChange={(e) => setZoom(Number(e.target.value))}
-            className="w-64 mb-4"
-          />
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={uploadPhoto}
-              disabled={uploading}
-              className="px-6 py-3 bg-[#14B8A6] text-black text-[10px] font-bold tracking-widest uppercase disabled:opacity-50"
-            >
-              {uploading ? 'Uploading…' : 'Use photo'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                URL.revokeObjectURL(imageSrc)
-                setImageSrc(null)
-              }}
-              className="px-6 py-3 border border-[#27272A] text-[10px] font-bold tracking-widest uppercase text-[#A1A1AA]"
-            >
-              Cancel
-            </button>
-          </div>
-        </div>
+        <ImageCropModal
+          imageSrc={imageSrc}
+          title="Crop review photo"
+          confirmLabel="Use photo"
+          lockedAspect={1}
+          uploading={uploading}
+          onCancel={closeCropper}
+          onConfirm={uploadPhoto}
+        />
       )}
     </div>
   )
