@@ -25,6 +25,92 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+/* Admin crop box — fat cyan edges so a tablet finger can pull the boundary in/out */
+.image-crop-modal {
+  --rc-drag-handle-size: 22px;
+  --rc-drag-handle-mobile-size: 36px;
+  --rc-drag-handle-bg-colour: #00f2fe;
+  --rc-border-color: #00f2fe;
+  --rc-focus-color: #14b8a6;
+  --rc-drag-bar-size: 44px;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+.image-crop-modal .ReactCrop,
+.image-crop-modal .ReactCrop__crop-selection,
+.image-crop-modal .ReactCrop__drag-elements,
+.image-crop-modal .ReactCrop__drag-bar,
+.image-crop-modal .ReactCrop__drag-handle {
+  touch-action: none;
+}
+
+/*
+ * Library hides n/e/s/w on coarse pointers AND when aspect is locked.
+ * Mark crops on an iPad — edges must stay hittable.
+ */
+.image-crop-modal .ReactCrop .ReactCrop__drag-bar,
+.image-crop-modal .ReactCrop .ReactCrop__drag-handle.ord-n,
+.image-crop-modal .ReactCrop .ReactCrop__drag-handle.ord-e,
+.image-crop-modal .ReactCrop .ReactCrop__drag-handle.ord-s,
+.image-crop-modal .ReactCrop .ReactCrop__drag-handle.ord-w,
+.image-crop-modal .ReactCrop--fixed-aspect .ReactCrop__drag-bar,
+.image-crop-modal .ReactCrop--fixed-aspect .ReactCrop__drag-handle.ord-n,
+.image-crop-modal .ReactCrop--fixed-aspect .ReactCrop__drag-handle.ord-e,
+.image-crop-modal .ReactCrop--fixed-aspect .ReactCrop__drag-handle.ord-s,
+.image-crop-modal .ReactCrop--fixed-aspect .ReactCrop__drag-handle.ord-w {
+  display: block !important;
+}
+
+/* iPad ignores fully transparent nodes — give edges a real hit fill + a cyan line */
+.image-crop-modal .ReactCrop__drag-bar {
+  z-index: 2;
+  background-color: rgba(0, 242, 254, 0.2);
+}
+
+.image-crop-modal .ReactCrop__drag-bar.ord-n {
+  cursor: ns-resize;
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(50% - 2px),
+    #00f2fe calc(50% - 2px),
+    #00f2fe calc(50% + 2px),
+    transparent calc(50% + 2px)
+  );
+}
+
+.image-crop-modal .ReactCrop__drag-bar.ord-s {
+  cursor: ns-resize;
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(50% - 2px),
+    #00f2fe calc(50% - 2px),
+    #00f2fe calc(50% + 2px),
+    transparent calc(50% + 2px)
+  );
+}
+
+.image-crop-modal .ReactCrop__drag-bar.ord-e,
+.image-crop-modal .ReactCrop__drag-bar.ord-w {
+  cursor: ew-resize;
+  background-image: linear-gradient(
+    to right,
+    transparent calc(50% - 2px),
+    #00f2fe calc(50% - 2px),
+    #00f2fe calc(50% + 2px),
+    transparent calc(50% + 2px)
+  );
+}
+
+.image-crop-modal .ReactCrop__drag-handle {
+  z-index: 3;
+  width: 36px;
+  height: 36px;
+  background-color: #00f2fe;
+  border: 2px solid #05070a;
+  box-sizing: border-box;
+}
+
 /*
  * ═══════════════════════════════════════════════════════════════════════════
  * MEDIA REVEAL — dial these in

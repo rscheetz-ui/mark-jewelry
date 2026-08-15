@@ -1,8 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
-import Cropper, { Area } from 'react-easy-crop'
-import { CROP_ASPECT_OPTIONS, DEFAULT_CROP_ASPECT } from '@/lib/crop-aspect'
+import { useRef, useState } from 'react'
+import ReactCrop, {
+  centerCrop,
+  makeAspectCrop,
+  type Crop,
+} from 'react-image-crop'
+import 'react-image-crop/dist/ReactCrop.css'
+import { CROP_ASPECT_OPTIONS } from '@/lib/crop-aspect'
 import { getCroppedImageBlob, getFullImageBlob } from '@/lib/crop-image'
 
 type Props = {
@@ -17,63 +22,52 @@ type Props = {
   onConfirm: (blob: Blob) => void | Promise<void>
 }
 
+function makeBox(width: number, height: number, aspect: number | undefined): Crop {
+  if (aspect) {
+    return centerCrop(
+      makeAspectCrop({ unit: '%', width: 80 }, aspect, width, height),
+      width,
+      height
+    )
+  }
+  return centerCrop({ unit: '%', x: 0, y: 0, width: 80, height: 80 }, width, height)
+}
+
 export default function ImageCropModal({
   imageSrc,
   title,
   confirmLabel = 'Crop & Upload',
   uploading = false,
   lockedAspect,
-  defaultAspect = DEFAULT_CROP_ASPECT,
+  defaultAspect,
   onCancel,
   onConfirm,
 }: Props) {
-  const frameRef = useRef<HTMLDivElement>(null)
-  const [crop, setCrop] = useState({ x: 0, y: 0 })
-  const [zoom, setZoom] = useState(1)
-  const [aspect, setAspect] = useState(lockedAspect ?? defaultAspect)
-  const [cropSize, setCropSize] = useState<{ width: number; height: number } | undefined>()
-  const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const [crop, setCrop] = useState<Crop>()
+  const [aspect, setAspect] = useState<number | undefined>(lockedAspect ?? defaultAspect)
   const [busy, setBusy] = useState<'crop' | 'full' | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const disabled = uploading || busy !== null
+  const hasCrop = Boolean(crop && crop.width >= 1 && crop.height >= 1)
 
-  const updateCropSize = useCallback(() => {
-    const el = frameRef.current
-    if (!el) return
-    const maxW = el.clientWidth * 0.82
-    const maxH = el.clientHeight * 0.82
-    let width = maxW
-    let height = width / aspect
-    if (height > maxH) {
-      height = maxH
-      width = height * aspect
-    }
-    setCropSize({
-      width: Math.max(80, Math.round(width)),
-      height: Math.max(80, Math.round(height)),
-    })
-  }, [aspect])
+  const onImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget
+    setCrop(makeBox(img.width, img.height, aspect))
+  }
 
-  useEffect(() => {
-    updateCropSize()
-    const el = frameRef.current
-    if (!el) return
-    const observer = new ResizeObserver(updateCropSize)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [updateCropSize])
-
-  useEffect(() => {
-    setCrop({ x: 0, y: 0 })
-    setZoom(1)
-    setCroppedAreaPixels(null)
-    setError(null)
-  }, [imageSrc, aspect])
+  const applyAspect = (next: number | undefined) => {
+    setAspect(next)
+    const img = imgRef.current
+    if (!img) return
+    if (next == null && crop && crop.width >= 1) return
+    setCrop(makeBox(img.width, img.height, next))
+  }
 
   const submit = async (kind: 'crop' | 'full') => {
-    if (kind === 'crop' && !croppedAreaPixels) {
-      setError('Drag the photo to frame it, then crop.')
+    if (kind === 'crop' && (!hasCrop || !crop)) {
+      setError('Drag the corners of the box to set the crop.')
       return
     }
     setBusy(kind)
@@ -82,7 +76,7 @@ export default function ImageCropModal({
       const blob =
         kind === 'full'
           ? await getFullImageBlob(imageSrc)
-          : await getCroppedImageBlob(imageSrc, croppedAreaPixels!)
+          : await getCroppedImageBlob(imageSrc, crop!)
       await onConfirm(blob)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not prepare the image.')
@@ -96,43 +90,42 @@ export default function ImageCropModal({
       {title && (
         <h3 className="display-font text-xl text-white mb-3 text-center">{title}</h3>
       )}
-      <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-[#14B8A6] mb-3 text-center">
-        Drag the photo to frame it · pinch or zoom to crop tighter
+      <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-[#14B8A6] mb-3 text-center px-2">
+        Pull a cyan edge in or out to resize · drag inside the box to move it
       </p>
-      <div
-        ref={frameRef}
-        className="relative w-full max-w-4xl h-[50vh] sm:h-[60vh] bg-[#0A0C10] border border-[#27272A] mb-4 overflow-hidden touch-none"
-      >
-        {cropSize ? (
-          <Cropper
-            key={String(aspect)}
-            image={imageSrc}
-            crop={crop}
-            zoom={zoom}
-            minZoom={1}
-            maxZoom={4}
-            aspect={aspect}
-            cropSize={cropSize}
-            objectFit="cover"
-            showGrid
-            onCropChange={setCrop}
-            onZoomChange={setZoom}
-            onCropComplete={(_area, pixels) => setCroppedAreaPixels(pixels)}
-            style={{
-              containerStyle: { cursor: 'grab' },
-              cropAreaStyle: { border: '2px solid #00F2FE' },
-            }}
+      <div className="image-crop-modal w-full max-w-4xl flex items-center justify-center bg-[#0A0C10] border border-[#27272A] mb-4 p-8 overflow-hidden max-h-[60vh] touch-none">
+        <ReactCrop
+          crop={crop}
+          aspect={aspect}
+          keepSelection
+          ruleOfThirds
+          minWidth={40}
+          minHeight={40}
+          disabled={disabled}
+          onChange={(_pixel, percent) => setCrop(percent)}
+          onDragStart={(e) => {
+            if (e.cancelable) e.preventDefault()
+          }}
+          className="max-h-[55vh]"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            ref={imgRef}
+            src={imageSrc}
+            alt=""
+            onLoad={onImageLoad}
+            className="max-h-[55vh] max-w-full"
           />
-        ) : null}
+        </ReactCrop>
       </div>
 
       {!lockedAspect && (
-        <div className="flex flex-wrap justify-center gap-2 mb-3">
+        <div className="flex flex-wrap justify-center gap-2 mb-4">
           {CROP_ASPECT_OPTIONS.map((opt) => (
             <button
               key={opt.id}
               type="button"
-              onClick={() => setAspect(opt.value)}
+              onClick={() => applyAspect(opt.value)}
               disabled={disabled}
               className={`px-3 py-2 text-[10px] font-bold tracking-widest uppercase border ${
                 aspect === opt.value
@@ -145,20 +138,6 @@ export default function ImageCropModal({
           ))}
         </div>
       )}
-
-      <label className="w-full max-w-4xl flex items-center gap-3 text-[10px] font-bold tracking-widest uppercase text-[#71717A] mb-4">
-        Zoom
-        <input
-          type="range"
-          min={1}
-          max={4}
-          step={0.05}
-          value={zoom}
-          onChange={(e) => setZoom(Number(e.target.value))}
-          disabled={disabled}
-          className="w-full accent-[#B59A54]"
-        />
-      </label>
 
       {error && (
         <p className="mb-3 max-w-4xl text-sm text-red-300 text-center">{error}</p>
@@ -184,7 +163,7 @@ export default function ImageCropModal({
         <button
           type="button"
           onClick={() => submit('crop')}
-          disabled={disabled || !croppedAreaPixels}
+          disabled={disabled || !hasCrop}
           className="px-6 py-3 bg-[#B59A54] text-black text-[10px] font-bold tracking-widest uppercase disabled:opacity-50"
         >
           {busy === 'crop' ? 'Uploading…' : confirmLabel}

@@ -51,8 +51,8 @@ const url = await uploadImageBlob(supabase, bucket, folder, croppedBlob)
 assertPersistentImageUrls([url])
 ```
 
-Upload the **cropped** output from `react-easy-crop`, not the original file. A
-non-empty `onCropComplete` handler is required to get the crop area.
+Upload the cropped region from `ImageCropModal`, or the original file when Mark
+chooses Full size. Never save a `blob:` preview URL.
 
 ## Ordering and visibility
 

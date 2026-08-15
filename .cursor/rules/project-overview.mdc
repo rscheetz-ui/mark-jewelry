@@ -9,7 +9,7 @@ A one-artisan jewelry storefront. The site revolves around a single "current bui
 that is forged one piece at a time, then moved into the shop ("The Vault") when done.
 
 Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Supabase
-(`@supabase/ssr`), Stripe (installed, checkout not yet wired up), `react-easy-crop`.
+(`@supabase/ssr`), Stripe (installed, checkout not yet wired up), `react-image-crop`.
 
 ## Routes
 

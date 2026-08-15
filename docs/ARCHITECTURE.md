@@ -27,7 +27,7 @@ it.
 - **React 19**, TypeScript, **Tailwind v4**.
 - **Supabase** via `@supabase/ssr` for Postgres + auth.
 - **Stripe** is installed but no checkout exists yet.
-- **react-easy-crop** for cropping uploads.
+- **react-image-crop** for cropping uploads (resizable crop box, plus Full size).
 - **Hosted on Vercel** — live project name is **`earthenminersdesigns`** (not the
   unused `mark-jewelry` Vercel project). GitHub: `rscheetz-ui/mark-jewelry`.
   Custom domain `earthenminersdesigns.com` must stay on that Vercel project.
