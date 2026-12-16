@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { PencilButton, SortableList } from '@/components/admin/SortableList'
-import { reorderPieces, updateCategory } from '@/lib/actions'
+import { deleteCategory, deletePiece, reorderPieces, updateCategory } from '@/lib/actions'
 import { createClient } from '@/lib/supabase/client'
 import { SHOP_INVENTORY_BUCKET, uploadImageBlob } from '@/lib/upload-image'
 import ImageCropModal from '@/components/admin/ImageCropModal'
@@ -103,6 +103,43 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
       const result = await reorderPieces(next.map((p) => p.id))
       if (!result.ok) flash(result.error, true)
       else flash('Available order saved.')
+    })
+  }
+
+  const removePiece = (piece: ShopPiece) => {
+    if (
+      !confirm(
+        `Delete "${piece.title}" from the vault? It leaves the shop. This does not mark it sold.`
+      )
+    ) {
+      return
+    }
+    startTransition(async () => {
+      const result = await deletePiece(piece.id)
+      if (!result.ok) {
+        flash(result.error, true)
+        return
+      }
+      setPieces((prev) => prev.filter((p) => p.id !== piece.id))
+      flash(`${piece.title} deleted from the vault.`)
+    })
+  }
+
+  const removeCategory = () => {
+    if (
+      !confirm(
+        `Delete the "${category.title}" category? This only works when no pieces are still filed under it.`
+      )
+    ) {
+      return
+    }
+    startTransition(async () => {
+      const result = await deleteCategory(category.id)
+      if (!result.ok) {
+        flash(result.error, true)
+        return
+      }
+      router.push(`/admin?saved=${encodeURIComponent('Category deleted.')}`)
     })
   }
 
@@ -223,6 +260,14 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
             >
               Save details
             </button>
+            <button
+              type="button"
+              onClick={removeCategory}
+              disabled={pending}
+              className="w-full py-3 border border-[#27272A] text-[#A1A1AA] text-[10px] font-bold tracking-widest uppercase hover:border-red-500 hover:text-red-400 disabled:opacity-50"
+            >
+              Delete category
+            </button>
           </div>
         </div>
 
@@ -233,7 +278,7 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
               Available {category.short_name || category.title}
             </h2>
             <span className="text-[#71717A] text-xs font-bold tracking-widest uppercase">
-              {available.length} for sale · drag to reorder · pencil to edit
+              {available.length} for sale · drag to reorder · pencil to edit · delete to remove
             </span>
           </div>
 
@@ -280,6 +325,19 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
                     <p className="text-[#B59A54] text-sm mt-1">
                       {piece.inquire_for_price ? 'Inquire' : `$${piece.price.toFixed(2)}`}
                     </p>
+                    <button
+                      type="button"
+                      draggable={false}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        e.preventDefault()
+                        removePiece(piece)
+                      }}
+                      className="mt-3 text-[10px] font-bold tracking-widest uppercase text-[#71717A] hover:text-red-400"
+                    >
+                      Delete
+                    </button>
                   </div>
                 </div>
               )}
@@ -319,6 +377,19 @@ export default function CategoryEditor({ category: initial, pieces: initialPiece
                     href={`/admin/homepage/pieces/${piece.id}`}
                     label={`Edit ${piece.title}`}
                   />
+                  <button
+                    type="button"
+                    draggable={false}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      e.preventDefault()
+                      removePiece(piece)
+                    }}
+                    className="absolute top-1 left-1 z-20 bg-black/80 border border-[#27272A] text-[8px] font-bold uppercase tracking-wide text-[#A1A1AA] px-1.5 py-0.5 hover:border-red-500 hover:text-red-400"
+                  >
+                    Delete
+                  </button>
                   {piece.photos[0] ? (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img

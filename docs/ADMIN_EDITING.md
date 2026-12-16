@@ -44,7 +44,7 @@ No typing of sort numbers. No hunting through a list of UUIDs.
 | Unit | Pencil / click goes to… |
 |---|---|
 | Category card | Shop-like page for that category: edit **cover photo**, see **all pieces**, **drag-reorder** pieces |
-| One piece | Full field editor (title, price, category, kind, description, tags, specs, photos, sold, featured) |
+| One piece | Full field editor (title, price, category, kind, description, tags, specs, photos, sold, featured). **Delete piece** removes it from the vault — for a ring that was never finished. Confirm first. |
 | Review card | In-place / small panel (quote, rating, author, location) — short enough not to need its own route |
 | Handiworks card | Same piece editor; remove from strip = un-feature, not delete from vault |
 | Sold thumbnail | Same piece editor; un-sell returns it to the shop grid |

@@ -3,7 +3,7 @@
 import { useState, useTransition, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { updatePiece } from '@/lib/actions'
+import { deletePiece, updatePiece } from '@/lib/actions'
 import { assertPersistentImageUrls } from '@/lib/auth-session'
 import { createClient } from '@/lib/supabase/client'
 import { SHOP_INVENTORY_BUCKET, uploadImageBlob } from '@/lib/upload-image'
@@ -275,6 +275,25 @@ export default function PieceEditor({
     save({ sold: false, sold_note: form.sold_note.trim() || null })
   }
 
+  const removePiece = () => {
+    const title = form.title.trim() || piece.title || 'this piece'
+    if (
+      !confirm(
+        `Delete "${title}" from the vault? It leaves the shop. This does not mark it sold.`
+      )
+    ) {
+      return
+    }
+    startTransition(async () => {
+      const result = await deletePiece(piece.id)
+      if (!result.ok) {
+        flash(result.error, true)
+        return
+      }
+      router.push(`/admin?saved=${encodeURIComponent(`${title} deleted from the vault.`)}`)
+    })
+  }
+
   const onFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -335,9 +354,17 @@ export default function PieceEditor({
           </Link>
           <h1 className="text-4xl display-font">Edit piece</h1>
           <p className="text-[#A1A1AA] text-sm mt-2">
-            Every field stored for this piece. Mark sold to archive it under the vault’s sold
-            partition and the homepage sold strip.
+            Every field stored for this piece. Mark sold when it finds a home. Delete it when a
+            ring was never finished — that takes it out of the vault.
           </p>
+          <button
+            type="button"
+            onClick={removePiece}
+            disabled={pending}
+            className="mt-6 border border-[#27272A] text-[#A1A1AA] text-[10px] font-bold tracking-widest uppercase px-5 py-3 hover:border-red-500 hover:text-red-400 disabled:opacity-50"
+          >
+            Delete this piece
+          </button>
         </div>
 
         {(error || status) && (

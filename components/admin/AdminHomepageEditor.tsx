@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   createCategory,
+  deletePiece,
   deleteReview,
   reorderCategories,
   reorderFeatured,
@@ -57,6 +58,7 @@ export default function AdminHomepageEditor({
   const [reviews, setReviews] = useState(initialReviews)
   const [featured, setFeatured] = useState(initialFeatured)
   const [sold, setSold] = useState(initialSold)
+  const [vault, setVault] = useState(availableForFeature)
   const [settings, setSettings] = useState(initialSettings)
   const [status, setStatus] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -312,6 +314,27 @@ export default function AdminHomepageEditor({
     })
   }
 
+  const removePiece = (piece: ShopPiece) => {
+    if (
+      !confirm(
+        `Delete "${piece.title}" from the vault? It leaves the shop. This does not mark it sold.`
+      )
+    ) {
+      return
+    }
+    startTransition(async () => {
+      const result = await deletePiece(piece.id)
+      if (!result.ok) {
+        flash(result.error, true)
+        return
+      }
+      setFeatured((prev) => prev.filter((p) => p.id !== piece.id))
+      setSold((prev) => prev.filter((p) => p.id !== piece.id))
+      setVault((prev) => prev.filter((p) => p.id !== piece.id))
+      flash(`${piece.title} deleted from the vault.`)
+    })
+  }
+
   const onBannerFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -357,8 +380,8 @@ export default function AdminHomepageEditor({
   const homepageCategories = categories.filter((c) => c.show_on_homepage)
   const displaySlides =
     slides.length > 0 ? slides : [{ url: bannerUrl, label: 'AWAITING NEXT IGNITION' }]
-  const poolNotFeatured = availableForFeature.filter((p) => !featured.some((f) => f.id === p.id))
-  const handiworksShowMore = availableForFeature.length > settings.handiworks_display_count
+  const poolNotFeatured = vault.filter((p) => !featured.some((f) => f.id === p.id))
+  const handiworksShowMore = vault.length > settings.handiworks_display_count
   const soldShowMore = sold.length > settings.sold_display_count
 
   return (
@@ -640,7 +663,8 @@ export default function AdminHomepageEditor({
                 {settings.handiworks_display_count} show on the public site
                 {featured.length > settings.handiworks_display_count
                   ? ` (${featured.length - settings.handiworks_display_count} stay in the pool after “See more”).`
-                  : '.'}
+                  : '.'}{' '}
+                Unfeature only takes a piece off this strip. Delete removes it from the vault.
               </p>
             </div>
             <div className="flex flex-wrap items-end gap-4">
@@ -702,10 +726,29 @@ export default function AdminHomepageEditor({
                     />
                     <button
                       type="button"
-                      onClick={() => removeFromFeatured(piece.id)}
+                      draggable={false}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        e.preventDefault()
+                        removeFromFeatured(piece.id)
+                      }}
                       className="absolute top-3 left-3 z-20 text-[9px] font-bold tracking-widest uppercase bg-black/80 border border-[#27272A] text-[#A1A1AA] px-2 py-1 hover:border-red-500 hover:text-red-400"
                     >
                       Unfeature
+                    </button>
+                    <button
+                      type="button"
+                      draggable={false}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        e.preventDefault()
+                        removePiece(piece)
+                      }}
+                      className="absolute top-11 left-3 z-20 text-[9px] font-bold tracking-widest uppercase bg-black/80 border border-[#27272A] text-[#A1A1AA] px-2 py-1 hover:border-red-500 hover:text-red-400"
+                    >
+                      Delete
                     </button>
                     {!onHomepage && (
                       <span className="absolute bottom-3 left-3 z-20 text-[8px] font-bold tracking-widest uppercase bg-black/80 border border-[#27272A] text-[#71717A] px-2 py-1">
@@ -748,30 +791,41 @@ export default function AdminHomepageEditor({
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
                 {poolNotFeatured.map((piece) => (
-                  <button
+                  <div
                     key={piece.id}
-                    type="button"
-                    onClick={() => addToFeatured(piece)}
                     className="relative group bg-[#05070A] border border-white/5 hover:border-[#14B8A6] text-left overflow-hidden"
                   >
-                    <div className="aspect-square bg-[#111419] relative">
-                      {piece.photos[0] ? (
-                        <img
-                          src={piece.photos[0]}
-                          alt=""
-                          className="w-full h-full object-cover opacity-80 group-hover:opacity-100"
-                        />
-                      ) : (
-                        <span className="absolute inset-0 flex items-center justify-center text-[8px] text-white/20 display-font">
-                          No photo
+                    <button
+                      type="button"
+                      onClick={() => addToFeatured(piece)}
+                      className="block w-full text-left"
+                    >
+                      <div className="aspect-square bg-[#111419] relative">
+                        {piece.photos[0] ? (
+                          <img
+                            src={piece.photos[0]}
+                            alt=""
+                            className="w-full h-full object-cover opacity-80 group-hover:opacity-100"
+                          />
+                        ) : (
+                          <span className="absolute inset-0 flex items-center justify-center text-[8px] text-white/20 display-font">
+                            No photo
+                          </span>
+                        )}
+                        <span className="absolute inset-x-0 bottom-0 bg-black/70 text-[9px] text-center py-1 tracking-widest uppercase text-[#14B8A6]">
+                          + Feature
                         </span>
-                      )}
-                      <span className="absolute inset-x-0 bottom-0 bg-black/70 text-[9px] text-center py-1 tracking-widest uppercase text-[#14B8A6]">
-                        + Feature
-                      </span>
-                    </div>
-                    <p className="p-2 text-xs display-font text-white truncate">{piece.title}</p>
-                  </button>
+                      </div>
+                      <p className="p-2 text-xs display-font text-white truncate">{piece.title}</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removePiece(piece)}
+                      className="absolute top-2 right-2 z-20 text-[9px] font-bold tracking-widest uppercase bg-black/80 border border-[#27272A] text-[#A1A1AA] px-2 py-1 hover:border-red-500 hover:text-red-400"
+                    >
+                      Delete
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>
@@ -1020,7 +1074,7 @@ export default function AdminHomepageEditor({
               Pick a piece that is for sale and not already on the homepage strip.
             </p>
             <div className="space-y-2">
-              {availableForFeature
+              {vault
                 .filter((p) => !featured.some((f) => f.id === p.id))
                 .map((piece) => (
                   <button
@@ -1043,7 +1097,7 @@ export default function AdminHomepageEditor({
                     </div>
                   </button>
                 ))}
-              {availableForFeature.filter((p) => !featured.some((f) => f.id === p.id)).length ===
+              {vault.filter((p) => !featured.some((f) => f.id === p.id)).length ===
                 0 && (
                 <p className="text-[#71717A] text-sm py-8 text-center">
                   Every available piece is already featured, or the vault is empty.

@@ -17,6 +17,21 @@ import { DEFAULT_SITE_SETTINGS } from '@/lib/queries'
 
 type ActionResult<T = void> = { ok: true; data?: T } | { ok: false; error: string }
 
+/** RLS hides rows instead of raising. A delete with no returned id did not happen. */
+function assertDeleted(
+  error: { message: string } | null,
+  rows: readonly { id: string }[] | null
+): ActionResult {
+  if (error) return { ok: false, error: error.message }
+  if (!rows || rows.length === 0) {
+    return {
+      ok: false,
+      error: 'Nothing was deleted. Sign in again at /login, then try once more.',
+    }
+  }
+  return { ok: true }
+}
+
 async function requireUser() {
   const supabase = await createClient()
   const {
@@ -141,10 +156,92 @@ export async function deleteCategory(id: string): Promise<ActionResult> {
   const { supabase, user } = await requireUser()
   if (!user) return { ok: false, error: 'Unauthorized.' }
 
-  const { error } = await supabase.from('categories').delete().eq('id', id)
-  if (error) return { ok: false, error: error.message }
+  const { data: category, error: loadError } = await supabase
+    .from('categories')
+    .select('id, slug, title')
+    .eq('id', id)
+    .maybeSingle()
+  if (loadError) return { ok: false, error: loadError.message }
+  if (!category) return { ok: false, error: 'That category is already gone.' }
+
+  const slug = String(category.slug)
+  const { data: pieces, error: pieceError } = await supabase
+    .from('shop_inventory')
+    .select('id')
+    .or(`category.eq.${slug},categories.cs.{${slug}}`)
+    .limit(1)
+  if (pieceError) return { ok: false, error: pieceError.message }
+  if (pieces && pieces.length > 0) {
+    return {
+      ok: false,
+      error: `"${category.title}" still has pieces. Delete or move those pieces first.`,
+    }
+  }
+
+  const { data, error } = await supabase.from('categories').delete().eq('id', id).select('id')
+  const removed = assertDeleted(error, data)
+  if (!removed.ok) return removed
 
   revalidateStorefront()
+  revalidatePath(`/admin/homepage/categories/${slug}`)
+  return { ok: true }
+}
+
+/** Remove a vault piece, including an unfinished ring, and its forge archive. */
+export async function deletePiece(id: string): Promise<ActionResult> {
+  const { supabase, user } = await requireUser()
+  if (!user) return { ok: false, error: 'Unauthorized.' }
+
+  const { data: existing, error: loadError } = await supabase
+    .from('shop_inventory')
+    .select('id, category, categories')
+    .eq('id', id)
+    .maybeSingle()
+  if (loadError) return { ok: false, error: loadError.message }
+  if (!existing) return { ok: false, error: 'That piece is already gone.' }
+
+  const { data: archives, error: archiveLoadError } = await supabase
+    .from('forge_archives')
+    .select('id')
+    .eq('shop_piece_id', id)
+  if (archiveLoadError) return { ok: false, error: archiveLoadError.message }
+
+  if (archives && archives.length > 0) {
+    const { data: removedArchives, error: archiveError } = await supabase
+      .from('forge_archives')
+      .delete()
+      .eq('shop_piece_id', id)
+      .select('id')
+    if (archiveError) return { ok: false, error: archiveError.message }
+    if (!removedArchives || removedArchives.length < archives.length) {
+      return {
+        ok: false,
+        error: 'The forge record for this piece could not be deleted. Sign in again at /login.',
+      }
+    }
+  }
+
+  const { data, error } = await supabase.from('shop_inventory').delete().eq('id', id).select('id')
+  const removed = assertDeleted(error, data)
+  if (!removed.ok) return removed
+
+  revalidateStorefront()
+  revalidatePath(`/shop/${id}`)
+  revalidatePath(`/admin/homepage/pieces/${id}`)
+  revalidatePath('/admin/reviews')
+  const slugs = new Set<string>()
+  if (existing.category) slugs.add(String(existing.category))
+  if (Array.isArray(existing.categories)) {
+    for (const slug of existing.categories) {
+      if (typeof slug === 'string' && slug) slugs.add(slug)
+    }
+  }
+  for (const slug of slugs) {
+    revalidatePath(`/admin/homepage/categories/${slug}`)
+  }
+  for (const archive of archives ?? []) {
+    revalidatePath(`/workbench/${archive.id}`)
+  }
   return { ok: true }
 }
 
@@ -727,8 +824,9 @@ export async function deleteReview(id: string): Promise<ActionResult> {
   const { supabase, user } = await requireUser()
   if (!user) return { ok: false, error: 'Unauthorized.' }
 
-  const { error } = await supabase.from('reviews').delete().eq('id', id)
-  if (error) return { ok: false, error: error.message }
+  const { data, error } = await supabase.from('reviews').delete().eq('id', id).select('id')
+  const removed = assertDeleted(error, data)
+  if (!removed.ok) return removed
 
   revalidateStorefront()
   return { ok: true }
@@ -803,8 +901,9 @@ export async function deleteMarkMoment(id: string): Promise<ActionResult> {
   const { supabase, user } = await requireUser()
   if (!user) return { ok: false, error: 'Unauthorized.' }
 
-  const { error } = await supabase.from('mark_moments').delete().eq('id', id)
-  if (error) return { ok: false, error: error.message }
+  const { data, error } = await supabase.from('mark_moments').delete().eq('id', id).select('id')
+  const removed = assertDeleted(error, data)
+  if (!removed.ok) return removed
 
   revalidateStorefront()
   return { ok: true }

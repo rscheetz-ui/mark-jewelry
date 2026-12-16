@@ -288,14 +288,22 @@ export async function sendReviewInvite(pieceId: string): Promise<ActionResult<Re
   })
 
   if (!mailed.sent) {
-    await supabase.from('review_invites').delete().eq('id', inviteRow.id)
-    return {
-      ok: false,
-      error:
-        mailed.reason === 'missing_env'
-          ? 'Email is not configured (RESEND_API_KEY).'
-          : 'Email failed to send. Try again.',
+    const { data: removedInvite, error: deleteErr } = await supabase
+      .from('review_invites')
+      .delete()
+      .eq('id', inviteRow.id)
+      .select('id')
+    const emailError =
+      mailed.reason === 'missing_env'
+        ? 'Email is not configured (RESEND_API_KEY).'
+        : 'Email failed to send. Try again.'
+    if (deleteErr || !removedInvite?.length) {
+      return {
+        ok: false,
+        error: `${emailError} The invite is still on file — sign in again at /login, then try once more.`,
+      }
     }
+    return { ok: false, error: emailError }
   }
 
   revalidateReviews()

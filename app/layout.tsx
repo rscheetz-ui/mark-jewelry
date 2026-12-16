@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ContactProvider } from "@/components/chat/ContactProvider";
 import PublicChatMount from "@/components/chat/PublicChatMount";
+import SiteAnalytics from "@/components/SiteAnalytics";
 import { getSiteSettings } from "@/lib/queries";
 import "./globals.css";
 
@@ -65,6 +66,7 @@ export default async function RootLayout({
             }}
           />
         </ContactProvider>
+        <SiteAnalytics />
       </body>
     </html>
   );
