@@ -67,10 +67,11 @@ Chat works without email. Unread → phone email does **not** until env is set:
 | `SUPABASE_SERVICE_ROLE_KEY` | Cron claims due reminders server-side (required when Mark is offline) |
 | `NEXT_PUBLIC_SITE_URL` | Optional. Canonical site origin for links in emails (e.g. `https://earthenminersdesigns.com`). Falls back to Vercel URL. |
 
-- While Mark is in `/admin`, `AdminIncomingMessageAlert` also calls
-  `processChatEmailReminders()` periodically.
-- When Mark is offline, Vercel cron (`vercel.json` → `/api/cron/chat-reminders`) needs
-  the secret + service role on the deployment.
+- While Mark is in `/admin`, `AdminIncomingMessageAlert` calls
+  `processChatEmailReminders()` periodically. That is the live reminder path.
+- There is no Vercel Cron. Hobby rejects a schedule that runs more than once a
+  day and fails the production deploy. `/api/cron/chat-reminders` stays available
+  for an outside caller that sends `Authorization: Bearer CRON_SECRET`.
 
 Without `RESEND_API_KEY` / `MARK_NOTIFY_EMAIL`, the app logs that email was skipped.
 

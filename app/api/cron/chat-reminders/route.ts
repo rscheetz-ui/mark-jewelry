@@ -3,12 +3,13 @@ import { createClient } from '@supabase/supabase-js'
 import { adminMessagesUrl } from '@/lib/site-url'
 
 /**
- * Processes 2-minute unread chat email reminders (Vercel Cron).
+ * Processes 2-minute unread chat email reminders.
  * Auth: Authorization: Bearer CRON_SECRET
  * Needs SUPABASE_SERVICE_ROLE_KEY + RESEND_API_KEY + MARK_NOTIFY_EMAIL.
  *
- * While Mark has /admin open, AdminIncomingMessageAlert also runs reminders
- * on his authenticated session — so email still works in local/dev without cron.
+ * Not registered with Vercel Cron — Hobby rejects sub-daily schedules and
+ * fails the production deploy. While Mark has /admin open,
+ * AdminIncomingMessageAlert runs the same reminders on his session.
  */
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET

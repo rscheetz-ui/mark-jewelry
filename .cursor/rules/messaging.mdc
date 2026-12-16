@@ -23,7 +23,10 @@ gear → **Payment options**.
 ## Email
 
 Requires `RESEND_API_KEY` + `MARK_NOTIFY_EMAIL`. Unread live messages wait ~2 minutes
-before email (cancelled if Mark opens the thread). Cron: `/api/cron/chat-reminders`.
+before email (cancelled if Mark opens the thread). While `/admin` is open,
+`AdminIncomingMessageAlert` sends them. Do not add a sub-daily cron to
+`vercel.json` — Hobby fails the production deploy. `/api/cron/chat-reminders`
+is only for an outside scheduler.
 
 ## Auth boundary
 

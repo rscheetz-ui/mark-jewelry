@@ -44,13 +44,15 @@ that was the path that finally worked. Agents should:
 
 ### Cron
 
-- **Vercel Cron** is back: `vercel.json` → `GET /api/cron/chat-reminders` every
-  minute (`* * * * *`). Needs Pro (team is on Pro).
-- Auth: `Authorization: Bearer CRON_SECRET` (set on Vercel + `.env.local`).
-- Also needs `SUPABASE_SERVICE_ROLE_KEY` + Resend vars on Vercel.
-- A temporary Supabase Cron job on the **OneCity** Pro DB (`earthen-chat-reminders`)
-  was **unscheduled** when Vercel Cron returned — don’t recreate both or emails
-  double-fire.
+- **No Vercel Cron.** The team is on Hobby, which rejects any schedule that runs
+  more than once a day and fails the production deploy. `vercel.json` is gone
+  for that reason. Leave it off unless the plan is Pro again.
+- Unread chat email still sends while Mark has `/admin` open
+  (`AdminIncomingMessageAlert`). It does not send when he is fully offline.
+- `/api/cron/chat-reminders` is still there if an outside scheduler calls it
+  with `Authorization: Bearer CRON_SECRET`. It needs `SUPABASE_SERVICE_ROLE_KEY`
+  and the Resend vars. Do not also schedule Supabase `earthen-chat-reminders`
+  while something else is already calling that route, or emails double-fire.
 
 ## What is done
 
@@ -60,7 +62,7 @@ that was the path that finally worked. Agents should:
 - Shop search + filters; multi-category pieces; formula pricing + silver spot on admin hub
 - **Visitor chat / Contact popup / Inquire about piece** — see `docs/MESSAGING.md`
   - Piece questions store `@Title` in the message body so both sides see context
-  - 2‑min unread email reminder via Vercel Cron + admin poll when Mark is online
+  - 2‑min unread email reminder while Mark has `/admin` open (no Vercel Cron)
   - Admin messages inbox + top-bar badge + incoming popup (opens Messages in new tab)
 - **Know Mark** — `/mark` + `/admin/mark` (`mark_moments`)
 - **Production pipeline** — GitHub `rscheetz-ui/mark-jewelry` → Vercel
@@ -68,19 +70,20 @@ that was the path that finally worked. Agents should:
 
 ## Still needs ops (verify on Vercel if unsure)
 
-Email / offline reminders need these on **Vercel → earthenminersdesigns** (and
-optionally `.env.local`):
+Email reminders (while `/admin` is open) need these on **Vercel → earthenminersdesigns**
+(and optionally `.env.local`):
 
 1. `RESEND_API_KEY`
 2. `MARK_NOTIFY_EMAIL`
 3. Optional `MARK_NOTIFY_FROM` (verified domain From)
-4. `CRON_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`
-5. Optional `NEXT_PUBLIC_SITE_URL=https://earthenminersdesigns.com`
+4. Optional `NEXT_PUBLIC_SITE_URL=https://earthenminersdesigns.com`
+5. `CRON_SECRET` and `SUPABASE_SERVICE_ROLE_KEY` only if an outside scheduler calls
+   `/api/cron/chat-reminders`
 
 ## Meaningful next steps (pick one)
 
 ### 1. Finish Mark notify email (ops)
-Confirm Resend + cron env on Vercel; test inquire while Mark is not in `/admin`.
+Confirm Resend env on Vercel; test inquire while Mark has `/admin` open. Offline email needs Pro (Vercel Cron) or another scheduler.
 
 ### 2. Commerce (biggest product gap)
 - Wire **Stripe** behind Acquire / Claim
